@@ -126,6 +126,10 @@ import {
   parseSceneJSON,
 } from './engines/io/exporters';
 import {
+  createCadAndEntityFromImportedMesh,
+  importExternalAssetFile,
+} from './engines/io/assetImporter';
+import {
   CanvasVideoRecorder,
   downloadBlob,
   printDesignSheet,
@@ -319,6 +323,7 @@ export const App: React.FC = () => {
   );
   const [scriptLogs, setScriptLogs] = useState<string[]>([]);
   const [scriptError, setScriptError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [sweepConfig, setSweepConfig] = useState<SweepConfig>({
     templateId: SWEEP_TEMPLATES[0].id,
     paramMin: SWEEP_TEMPLATES[0].defaultMin,
@@ -2222,6 +2227,42 @@ export const App: React.FC = () => {
     applyParsedSceneFile(scene, fileName);
   };
 
+  const handleImportAsset = async (file: File) => {
+    try {
+      const result = await importExternalAssetFile(file);
+      if (result.kind === 'project') {
+        applyParsedSceneFile(result.scene, result.fileName);
+        setImportNotice({ kind: 'ok', text: `Loaded project "${result.fileName}".` });
+      } else {
+        pushHistorySnapshot(true);
+        const { cadPart, entity } = createCadAndEntityFromImportedMesh(
+          result,
+          cadParts.length + 1
+        );
+        const nextCad = [...cadParts, cadPart];
+        const nextEnts = [...entities, entity];
+        setCadParts(nextCad);
+        setEntities(nextEnts);
+        if (mode === 'cad') {
+          setSelectedId(cadPart.id);
+        } else {
+          setSelectedId(entity.id);
+          void syncPhysicsWorldAndViewport(nextEnts, joints, gravity);
+        }
+        setImportNotice({
+          kind: 'ok',
+          text: `Imported ${result.sourceFormat} "${result.name}" into CAD & Physics.`,
+        });
+      }
+      window.setTimeout(() => setImportNotice(null), 5000);
+    } catch (err) {
+      setImportNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+
   const handleToggleVideoRecord = async () => {
     const rec = videoRecorderRef.current;
     if (rec.isRecording) {
@@ -2357,6 +2398,7 @@ export const App: React.FC = () => {
         onLoadScene={handleLoadScene}
         onExportZip={() => void handleExportZip()}
         onImportZip={(f) => void handleImportZip(f)}
+        onImportAsset={(f) => void handleImportAsset(f)}
         onExportGLB={() => {
           const t = viewportRef.current?.getExportTarget(mode);
           if (t) void exportGLB(t, `outerflow-${mode}.glb`);
@@ -2488,8 +2530,56 @@ export const App: React.FC = () => {
         )}
 
         <main className="center-column">
-          <div className="viewport-wrap">
+          <div
+            className="viewport-wrap"
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = e.dataTransfer.files?.[0];
+              if (f) void handleImportAsset(f);
+            }}
+          >
             <div ref={viewportHostRef} className="viewport-canvas-host" />
+
+            {importNotice && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 14,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  zIndex: 45,
+                  padding: '7px 14px',
+                  borderRadius: 9,
+                  fontSize: 11.5,
+                  maxWidth: 'min(540px, calc(100% - 32px))',
+                  background:
+                    importNotice.kind === 'err'
+                      ? 'rgba(127, 29, 29, 0.94)'
+                      : 'rgba(15, 23, 42, 0.94)',
+                  border: `1px solid ${
+                    importNotice.kind === 'err' ? '#fb7185' : '#38bdf8'
+                  }`,
+                  color: '#f8fafc',
+                  boxShadow: '0 10px 30px rgba(0,0,0,0.55)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <span>{importNotice.text}</span>
+                <button
+                  type="button"
+                  className="mini-icon-btn"
+                  onClick={() => setImportNotice(null)}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
             <DynamicIslandHUD
               mode={mode}

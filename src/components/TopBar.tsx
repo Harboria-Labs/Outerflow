@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import type { LogoStudioConfig, StageSettings, StudioMode } from '../types/studio';
 import type { PhysicsPreset } from '../engines/physics/presets';
+import { SUPPORTED_IMPORT_EXTENSIONS } from '../engines/io/assetImporter';
 import { OuterflowMark } from './OuterflowMark';
 
 interface TopBarProps {
@@ -76,6 +77,7 @@ interface TopBarProps {
   onLoadScene: (file: File) => void;
   onExportZip?: () => void;
   onImportZip?: (file: File) => void;
+  onImportAsset?: (file: File) => void;
   onExportGLB: () => void;
   onExportSTL: () => void;
   onExportOBJ: () => void;
@@ -138,6 +140,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLoadScene,
   onExportZip,
   onImportZip,
+  onImportAsset,
   onExportGLB,
   onExportSTL,
   onExportOBJ,
@@ -164,6 +167,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const zipInputRef = useRef<HTMLInputElement | null>(null);
+  const assetInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeIdx = Math.max(
     0,
@@ -463,6 +467,18 @@ export const TopBar: React.FC<TopBarProps> = ({
             }}
           />
 
+          <input
+            ref={assetInputRef}
+            type="file"
+            accept={SUPPORTED_IMPORT_EXTENSIONS}
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f && onImportAsset) onImportAsset(f);
+              e.target.value = '';
+            }}
+          />
+
           {/* Far-Right 3-Dots Menu: New Blank, Templates, Import (.lifeforms / .zip), Save, Export .zip / 3D / Media */}
           <button
             type="button"
@@ -531,6 +547,23 @@ export const TopBar: React.FC<TopBarProps> = ({
               )}
 
               <div style={{ height: 1, background: 'var(--border)', margin: '3px 4px' }} />
+
+              {onImportAsset && (
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    assetInputRef.current?.click();
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Box size={12} color="#38bdf8" />
+                    <span>Import 3D / PNG / SVG / Blend</span>
+                  </span>
+                  <span className="hierarchy-tag">glb/obj/png</span>
+                </button>
+              )}
 
               <button
                 type="button"
