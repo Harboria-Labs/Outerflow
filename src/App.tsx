@@ -149,6 +149,11 @@ import { RightPanel } from './components/RightPanel';
 import { ViewportHUD } from './components/ViewportHUD';
 import { TelemetryDrawer } from './components/TelemetryDrawer';
 import { ScriptConsoleDrawer } from './components/ScriptConsoleDrawer';
+import { ExternalConnectDrawer } from './components/ExternalConnectDrawer';
+import {
+  ExternalRuntimeConnector,
+  type ConnectorStateSnapshot,
+} from './engines/runtime/externalConnector';
 import { ElectronicsSchematicView } from './components/ElectronicsSchematicView';
 import { DynamicIslandHUD } from './components/DynamicIslandHUD';
 import { SystemGraphWorkspace } from './components/SystemGraphWorkspace';
@@ -222,6 +227,12 @@ export const App: React.FC = () => {
   );
   const [telemetryOpen, setTelemetryOpen] = useState(false);
   const [scriptConsoleOpen, setScriptConsoleOpen] = useState(false);
+  const [connectDrawerOpen, setConnectDrawerOpen] = useState(false);
+  const [pipeExternalToPlots, setPipeExternalToPlots] = useState(true);
+  const externalConnectorRef = useRef<ExternalRuntimeConnector>(new ExternalRuntimeConnector());
+  const [externalSnapshot, setExternalSnapshot] = useState<ConnectorStateSnapshot>(() =>
+    externalConnectorRef.current.getSnapshot()
+  );
   const [meshStats, setMeshStats] = useState({ vertices: 0, triangles: 0 });
   const [logoConfig, setLogoConfig] = useState<LogoStudioConfig>(() => loadSavedLogoConfig());
   const [introOverlayMode, setIntroOverlayMode] = useState<'boot' | 'studio' | null>(() =>
@@ -358,6 +369,7 @@ export const App: React.FC = () => {
   const softConfigRef = useRef(softConfig);
   const meshConfigRef = useRef(meshConfig);
   const introOverlayModeRef = useRef(introOverlayMode);
+  const pipeExternalToPlotsRef = useRef(pipeExternalToPlots);
 
   modeRef.current = mode;
   runningRef.current = running;
@@ -372,6 +384,44 @@ export const App: React.FC = () => {
   softConfigRef.current = softConfig;
   meshConfigRef.current = meshConfig;
   introOverlayModeRef.current = introOverlayMode;
+  pipeExternalToPlotsRef.current = pipeExternalToPlots;
+
+  useEffect(() => {
+    const conn = externalConnectorRef.current;
+    let lastSeq = -1;
+    const unsub = conn.subscribe((snap) => {
+      setExternalSnapshot(snap);
+      if (!pipeExternalToPlotsRef.current || snap.seq === lastSeq || snap.seq === 0) return;
+      lastSeq = snap.seq;
+
+      const extMetrics: Record<string, number> = {};
+      for (const [k, sig] of Object.entries(snap.signals)) {
+        if (typeof sig.value === 'number' && Number.isFinite(sig.value)) {
+          extMetrics[`ext_${k}`] = sig.value;
+          customMetricsRef.current[`ext_${k}`] = sig.value;
+        }
+      }
+
+      if (!runningRef.current && Object.keys(extMetrics).length > 0) {
+        const sample: TelemetrySample = {
+          time: Number((snap.seq * 0.5).toFixed(2)),
+          kineticEnergy: 0,
+          potentialEnergy: 0,
+          totalEnergy: 0,
+          selectedPosY: 0,
+          selectedSpeed: 0,
+          customMetrics: extMetrics,
+        };
+        setTelemetrySamples((prev) =>
+          prev.length > 260 ? [...prev.slice(-240), sample] : [...prev, sample]
+        );
+      }
+    });
+    return () => {
+      unsub();
+      conn.disconnect();
+    };
+  }, []);
 
   const mathRuntimeRef = useRef<{
     explicitGeom?: THREE.BufferGeometry;
@@ -2380,6 +2430,9 @@ export const App: React.FC = () => {
         onToggleTelemetry={() => setTelemetryOpen((o) => !o)}
         scriptOpen={scriptConsoleOpen}
         onToggleScript={() => setScriptConsoleOpen((o) => !o)}
+        connectOpen={connectDrawerOpen}
+        connectStatus={externalSnapshot.status}
+        onToggleConnect={() => setConnectDrawerOpen((o) => !o)}
         infoOpen={!rightCollapsed}
         onToggleInfo={() => setRightCollapsed((c) => !c)}
         canUndo={undoStack.length > 0}
@@ -2691,6 +2744,16 @@ export const App: React.FC = () => {
               />
             )}
           </div>
+
+          <ExternalConnectDrawer
+            open={connectDrawerOpen}
+            onClose={() => setConnectDrawerOpen(false)}
+            connector={externalConnectorRef.current}
+            snapshot={externalSnapshot}
+            pipeToStudioPlots={pipeExternalToPlots}
+            onTogglePipeToStudio={setPipeExternalToPlots}
+            onOpenTelemetryPlots={() => setTelemetryOpen(true)}
+          />
 
           <ScriptConsoleDrawer
             open={scriptConsoleOpen}

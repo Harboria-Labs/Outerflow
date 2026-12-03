@@ -30,6 +30,7 @@ import {
   Moon,
   MoreHorizontal,
   PenTool,
+  Plug,
   Redo2,
   RefreshCw,
   RotateCcw,
@@ -44,6 +45,7 @@ import {
 } from 'lucide-react';
 import type { LogoStudioConfig, StageSettings, StudioMode } from '../types/studio';
 import type { PhysicsPreset } from '../engines/physics/presets';
+import type { ConnectionStatus } from '../engines/runtime/externalConnector';
 import { SUPPORTED_IMPORT_EXTENSIONS } from '../engines/io/assetImporter';
 import { OuterflowMark } from './OuterflowMark';
 
@@ -59,6 +61,9 @@ interface TopBarProps {
   onToggleTelemetry: () => void;
   scriptOpen?: boolean;
   onToggleScript?: () => void;
+  connectOpen?: boolean;
+  connectStatus?: ConnectionStatus;
+  onToggleConnect?: () => void;
   infoOpen?: boolean;
   onToggleInfo?: () => void;
   canUndo?: boolean;
@@ -122,6 +127,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleTelemetry,
   scriptOpen = false,
   onToggleScript,
+  connectOpen = false,
+  connectStatus = 'disconnected',
+  onToggleConnect,
   infoOpen = true,
   onToggleInfo,
   canUndo = false,
@@ -414,6 +422,31 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Right: Floor Grid, Telemetry & Sweep Analyzer, Info Inspector Toggle, and Far-Right 3-Dots Menu */}
         <div className="topbar-right-page-controls">
+          {onToggleConnect && (
+            <button
+              type="button"
+              className={`page-icon-btn ${connectOpen ? 'active' : ''}`}
+              onClick={onToggleConnect}
+              title="Connect External Model, Engine, or Hardware (WebSocket / HTTP / Local Bridge)"
+              style={{ position: 'relative' }}
+            >
+              <Plug size={13} color={connectStatus === 'connected' ? '#34d399' : undefined} />
+              {connectStatus === 'connected' && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    right: 4,
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: '#34d399',
+                  }}
+                />
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             className={`page-icon-btn ${stage.showGrid ? 'active' : ''}`}
