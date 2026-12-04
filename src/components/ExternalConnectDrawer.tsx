@@ -6,14 +6,20 @@ import {
   Download,
   Plug,
   Play,
+  Plus,
+  Radio,
   Send,
   Settings2,
   Square,
   Terminal,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
   createDefaultConnectorConfig,
+  loadSavedConnectorProfiles,
+  probeEndpoint,
+  saveConnectorProfiles,
   type ConnectorConfig,
   type ConnectorStateSnapshot,
   type ExternalRuntimeConnector,
@@ -73,13 +79,22 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
   onTogglePipeToStudio,
   onOpenTelemetryPlots,
 }) => {
-  const [cfg, setCfg] = useState<ConnectorConfig>(() => createDefaultConnectorConfig());
+  const [savedProfiles, setSavedProfiles] = useState<ConnectorConfig[]>(() =>
+    loadSavedConnectorProfiles()
+  );
+  const [cfg, setCfg] = useState<ConnectorConfig>(
+    () => loadSavedConnectorProfiles()[0] ?? createDefaultConnectorConfig()
+  );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedSignalName, setSelectedSignalName] = useState<string | null>(null);
-  const [customCmd, setCustomCmd] = useState('set_telemetry_level');
-  const [customArgsText, setCustomArgsText] = useState('{"level":"LIGHT"}');
+  const [customCmd, setCustomCmd] = useState('handshake');
+  const [customArgsText, setCustomArgsText] = useState('{}');
   const [cmdParseError, setCmdParseError] = useState<string | null>(null);
-  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'stdio' | 'sock' | null>(null);
+  const [probeResult, setProbeResult] = useState<{
+    ok: boolean;
+    detail: string;
+  } | null>(null);
 
   const signalList = useMemo(() => Object.values(snapshot.signals), [snapshot.signals]);
   const activeSignal = useMemo(() => {
@@ -96,24 +111,40 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
     snapshot.status === 'connecting' ||
     snapshot.status === 'reconnecting';
 
-  const handleConnect = () => {
-    connector.connect(cfg);
+  const handleConnect = (overrideCfg?: ConnectorConfig) => {
+    const target = overrideCfg ?? cfg;
+    setProbeResult(null);
+    connector.connect(target);
   };
 
-  const handleDemo = (profile: 'inference' | 'research' | 'robotics') => {
-    const demoCfg: ConnectorConfig = {
+  const handleProbe = async () => {
+    setProbeResult({ ok: true, detail: `Pinging ${cfg.url}...` });
+    const res = await probeEndpoint(cfg.url);
+    setProbeResult({ ok: res.ok, detail: res.detail });
+  };
+
+  const handleSaveEndpoint = () => {
+    const cleanUrl = cfg.url.trim();
+    if (!cleanUrl) return;
+    const label =
+      cfg.label && cfg.label !== 'External Runtime'
+        ? cfg.label
+        : cleanUrl.replace(/^wss?:\/\/|^https?:\/\//, '').slice(0, 22);
+    const entry: ConnectorConfig = {
       ...cfg,
-      transport: 'demo',
-      demoProfile: profile,
-      label:
-        profile === 'inference'
-          ? 'Inference Engine (Demo)'
-          : profile === 'research'
-          ? 'Research Run (Demo)'
-          : 'Robotics HIL (Demo)',
+      id: `ep-${Date.now()}`,
+      label,
     };
-    setCfg(demoCfg);
-    connector.connect(demoCfg);
+    const next = [...savedProfiles.filter((p) => p.url !== cleanUrl), entry];
+    setSavedProfiles(next);
+    saveConnectorProfiles(next);
+    setCfg(entry);
+  };
+
+  const handleDeleteEndpoint = (id: string) => {
+    const next = savedProfiles.filter((p) => p.id !== id);
+    setSavedProfiles(next);
+    saveConnectorProfiles(next);
   };
 
   const handleSendCustomCommand = () => {
@@ -143,7 +174,8 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const bridgeCommand = 'node bridge/outerflow-connect.mjs -- ./your_engine_or_python_script';
+  const stdioBridgeCmd = 'node bridge/outerflow-connect.mjs -- ./your_engine_or_python_script';
+  const sockBridgeCmd = 'node bridge/outerflow-connect.mjs --socket /tmp/engine.sock';
 
   const statusColor =
     snapshot.status === 'connected'
@@ -172,7 +204,7 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
   return (
     <section
       className="telemetry-drawer"
-      aria-label="Connect External System & Telemetry Hub"
+      aria-label="Connect Live External System & Telemetry Hub"
       style={{ borderTop: '1px solid var(--border-strong)' }}
     >
       {/* Header Row */}
@@ -182,7 +214,7 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Plug size={14} color={statusColor} />
-          <span style={{ fontWeight: 600, fontSize: 11.5 }}>Connect External System</span>
+          <span style={{ fontWeight: 600, fontSize: 11.5 }}>Live External System Connector</span>
           <span
             className="hierarchy-tag"
             style={{
@@ -198,7 +230,15 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            marginLeft: 'auto',
+            flexWrap: 'wrap',
+          }}
+        >
           <button
             type="button"
             className={`cat-pill ${pipeToStudioPlots ? 'active' : ''}`}
@@ -224,7 +264,7 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
             type="button"
             className={`cat-pill ${advancedOpen ? 'active' : ''}`}
             onClick={() => setAdvancedOpen((a) => !a)}
-            title="Show manual transport, separate control URL, buffer & custom command config"
+            title="Manual transport, separate control URL, reference endpoint & wire config"
           >
             <Settings2 size={10} style={{ display: 'inline', marginRight: 4 }} />
             Advanced Config
@@ -234,7 +274,7 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
             type="button"
             className="cat-pill"
             onClick={handleExportNdjson}
-            title="Download recorded session telemetry as .ndjson"
+            title="Download recorded live session telemetry as .ndjson"
           >
             <Download size={10} style={{ display: 'inline', marginRight: 4 }} />
             NDJSON
@@ -244,21 +284,21 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
             type="button"
             className="mini-icon-btn"
             onClick={onClose}
-            title="Close Connect Drawer"
+            title="Close Live Connector Drawer"
           >
             <X size={14} />
           </button>
         </div>
       </div>
 
-      {/* Quick Simple Connect Bar */}
+      {/* Live Endpoint Bar + Saved Live Profiles + Bridge Helpers */}
       <div
         style={{
           padding: '6px 12px',
           borderTop: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
+          gap: 6,
           flexWrap: 'wrap',
           background: 'rgba(255,255,255,0.015)',
         }}
@@ -266,11 +306,11 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
         <input
           type="text"
           className="input-text"
-          style={{ width: 230, fontSize: 11 }}
+          style={{ width: 235, fontSize: 11 }}
           value={cfg.url}
-          onChange={(e) => setCfg((c) => ({ ...c, url: e.target.value, transport: 'auto' }))}
+          onChange={(e) => setCfg((c) => ({ ...c, url: e.target.value }))}
           placeholder="ws://127.0.0.1:8787 or http://localhost:8766"
-          aria-label="External Engine URL"
+          aria-label="Live External Endpoint URL"
         />
 
         {!isConnected ? (
@@ -278,10 +318,10 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
             type="button"
             className="top-btn primary"
             style={{ height: 25, padding: '0 10px' }}
-            onClick={handleConnect}
+            onClick={() => handleConnect()}
           >
             <Play size={11} />
-            <span>Connect</span>
+            <span>Connect Live</span>
           </button>
         ) : (
           <button
@@ -295,46 +335,114 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
           </button>
         )}
 
+        <button
+          type="button"
+          className="cat-pill"
+          onClick={() => void handleProbe()}
+          title="Test live reachability & latency of the URL"
+        >
+          <Radio size={10} style={{ display: 'inline', marginRight: 3 }} />
+          Ping
+        </button>
+
+        <button
+          type="button"
+          className="cat-pill"
+          onClick={handleSaveEndpoint}
+          title="Save this endpoint URL for 1-click live reconnect"
+        >
+          <Plus size={10} style={{ display: 'inline', marginRight: 2 }} />
+          Save
+        </button>
+
         <span className="hbar-sep" />
 
-        <span style={{ fontSize: 10.5, color: '#94a3b8' }}>Try Demo:</span>
-        <button
-          type="button"
-          className="cat-pill"
-          onClick={() => handleDemo('inference')}
-        >
-          Inference Engine
-        </button>
-        <button
-          type="button"
-          className="cat-pill"
-          onClick={() => handleDemo('research')}
-        >
-          Research Run
-        </button>
-        <button
-          type="button"
-          className="cat-pill"
-          onClick={() => handleDemo('robotics')}
-        >
-          Robotics HIL
-        </button>
+        {savedProfiles.map((prof) => (
+          <span
+            key={prof.id}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+          >
+            <button
+              type="button"
+              className={`cat-pill ${cfg.url === prof.url ? 'active' : ''}`}
+              onClick={() => {
+                setCfg(prof);
+                handleConnect(prof);
+              }}
+              title={`Connect live to ${prof.url}`}
+            >
+              {prof.label}
+            </button>
+            {savedProfiles.length > 1 && (
+              <button
+                type="button"
+                className="mini-icon-btn"
+                onClick={() => handleDeleteEndpoint(prof.id)}
+                title={`Remove ${prof.label}`}
+              >
+                <Trash2 size={10} />
+              </button>
+            )}
+          </span>
+        ))}
 
-        <button
-          type="button"
-          className="cat-pill"
-          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-          onClick={() => {
-            void navigator.clipboard?.writeText(bridgeCommand);
-            setCopiedCmd(true);
-            setTimeout(() => setCopiedCmd(false), 1800);
-          }}
-          title={`Copy local bridge helper command: ${bridgeCommand}`}
-        >
-          {copiedCmd ? <Check size={10} color="#34d399" /> : <Copy size={10} />}
-          <span>{copiedCmd ? 'Copied Bridge Cmd!' : 'Copy Local Bridge Cmd'}</span>
-        </button>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+          <button
+            type="button"
+            className="cat-pill"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            onClick={() => {
+              void navigator.clipboard?.writeText(stdioBridgeCmd);
+              setCopiedKey('stdio');
+              setTimeout(() => setCopiedKey(null), 1800);
+            }}
+            title={`Copy stdio bridge command: ${stdioBridgeCmd}`}
+          >
+            {copiedKey === 'stdio' ? <Check size={10} color="#34d399" /> : <Copy size={10} />}
+            <span>{copiedKey === 'stdio' ? 'Copied stdio!' : 'stdio Bridge'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="cat-pill"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            onClick={() => {
+              void navigator.clipboard?.writeText(sockBridgeCmd);
+              setCopiedKey('sock');
+              setTimeout(() => setCopiedKey(null), 1800);
+            }}
+            title={`Copy Unix socket bridge command: ${sockBridgeCmd}`}
+          >
+            {copiedKey === 'sock' ? <Check size={10} color="#34d399" /> : <Copy size={10} />}
+            <span>{copiedKey === 'sock' ? 'Copied socket!' : 'Unix Socket'}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Live Ping Result */}
+      {probeResult && (
+        <div
+          style={{
+            padding: '4px 12px',
+            fontSize: 10.5,
+            fontFamily: 'var(--font-mono)',
+            borderTop: '1px solid var(--border)',
+            color: probeResult.ok ? '#34d399' : '#fda4af',
+            background: probeResult.ok ? 'rgba(52, 211, 153, 0.08)' : 'rgba(251, 113, 133, 0.08)',
+            display: 'flex',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>{probeResult.detail}</span>
+          <button
+            type="button"
+            className="mini-icon-btn"
+            onClick={() => setProbeResult(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Expandable Manual / Advanced Configuration */}
       {advancedOpen && (
@@ -358,10 +466,10 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
                 setCfg((c) => ({ ...c, transport: e.target.value as TransportMode }))
               }
             >
-              <option value="auto">Auto (WS or HTTP)</option>
+              <option value="auto">Auto (WS / SSE / HTTP)</option>
               <option value="websocket">WebSocket (NDJSON)</option>
-              <option value="http-poll">HTTP JSON Poll</option>
-              <option value="demo">Built-In Demo Stream</option>
+              <option value="sse">SSE EventSource Stream</option>
+              <option value="http-poll">HTTP JSON/NDJSON Poll</option>
             </select>
           </div>
 
@@ -473,16 +581,19 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
               }}
             >
               <div style={{ fontWeight: 600, color: '#e2e8f0' }}>
-                Ready to connect any external model, engine, or script:
+                Waiting for live engine stream:
               </div>
               <div>
-                • Paste a WebSocket or HTTP endpoint above and click <strong>Connect</strong>, or
+                1. Start your local engine via{' '}
+                <code style={{ color: '#38bdf8' }}>{stdioBridgeCmd}</code>
               </div>
               <div>
-                • Run locally:{' '}
-                <code style={{ color: '#38bdf8' }}>{bridgeCommand}</code>
+                2. Or enter your live HTTP / WebSocket / SSE endpoint above and click{' '}
+                <strong>Connect Live</strong>.
               </div>
-              <div>• Or click any <strong>Try Demo</strong> button above to test immediately.</div>
+              <div>
+                All metrics, provenance badges, and commands populate live from your running system.
+              </div>
             </div>
           ) : (
             <>
@@ -606,6 +717,25 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
                   </svg>
                 </div>
               )}
+
+              {snapshot.referenceSnapshot && (
+                <div
+                  style={{
+                    background: 'var(--bg-input)',
+                    border: '1px solid rgba(251, 191, 36, 0.35)',
+                    borderRadius: 7,
+                    padding: '6px 8px',
+                    fontSize: 10,
+                    fontFamily: 'var(--font-mono)',
+                    color: '#fde68a',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, marginBottom: 2 }}>
+                    Reference Endpoint Snapshot (Side-by-Side):
+                  </div>
+                  {JSON.stringify(snapshot.referenceSnapshot).slice(0, 220)}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -622,7 +752,7 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
           }}
         >
           <div style={{ fontSize: 10.5, fontWeight: 600, color: '#cbd5e1' }}>
-            Control Channel (Quick Actions &amp; Manual RPC)
+            Control Channel (Live Engine Commands &amp; Manual RPC)
           </div>
 
           {snapshot.commands.length > 0 && (
@@ -664,7 +794,7 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
               className="top-btn primary"
               style={{ height: 26, padding: '0 8px' }}
               onClick={handleSendCustomCommand}
-              title="Send Control Command"
+              title="Send Live Control Command"
             >
               <Send size={11} />
             </button>
@@ -702,9 +832,27 @@ export const ExternalConnectDrawer: React.FC<ExternalConnectDrawerProps> = ({
               </div>
             )}
           </div>
+
+          {advancedOpen && snapshot.lastRawFrame && (
+            <div
+              style={{
+                fontSize: 9.5,
+                fontFamily: 'var(--font-mono)',
+                color: '#94a3b8',
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border)',
+                borderRadius: 6,
+                padding: '4px 6px',
+                maxHeight: 54,
+                overflow: 'auto',
+                wordBreak: 'break-all',
+              }}
+            >
+              <strong>Wire:</strong> {snapshot.lastRawFrame}
+            </div>
+          )}
         </div>
       </div>
     </section>
   );
 };
-

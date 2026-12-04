@@ -20,6 +20,7 @@ import readline from 'node:readline';
 
 const args = process.argv.slice(2);
 let port = 8787;
+let host = '127.0.0.1';
 let singleSocketPath = '';
 let telemetrySocketPath = '';
 let controlSocketPath = '';
@@ -32,8 +33,13 @@ for (let i = 0; i < args.length; i++) {
     childCmd = args.slice(i + 1);
     break;
   }
-  if (a === '--port' && args[i + 1]) {
-    port = Number(args[++i]) || 8787;
+  if (a === '--port' && args[i + 1] !== undefined) {
+    const parsedPort = Number(args[++i]);
+    if (!Number.isNaN(parsedPort) && parsedPort >= 0) {
+      port = parsedPort;
+    }
+  } else if (a === '--host' && args[i + 1]) {
+    host = args[++i];
   } else if (a === '--socket' && args[i + 1]) {
     singleSocketPath = args[++i];
   } else if (a === '--telemetry-socket' && args[i + 1]) {
@@ -240,6 +246,8 @@ const server = http.createServer((req, res) => {
         telemetryClients: telemetryClients.size,
         controlClients: controlClients.size,
         droppedEvents,
+        targetCommand: childCmd.join(' ') || null,
+        socketPath: telPath || null,
       })
     );
     return;
@@ -312,10 +320,25 @@ server.on('upgrade', (req, socket) => {
   socket.on('error', () => set.delete(socket));
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`[outerflow-bridge] Listening on ws://127.0.0.1:${port}`);
-  console.log(`  Telemetry WS : ws://127.0.0.1:${port}/telemetry`);
-  console.log(`  Control WS   : ws://127.0.0.1:${port}/control`);
-  console.log(`  Health HTTP  : http://127.0.0.1:${port}/health`);
+server.listen(port, host, () => {
+  const addr = server.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+  console.log(`[outerflow-bridge] Listening on ws://${host}:${actualPort}`);
+  console.log(`  Telemetry WS : ws://${host}:${actualPort}/telemetry`);
+  console.log(`  Control WS   : ws://${host}:${actualPort}/control`);
+  console.log(`  Health HTTP  : http://${host}:${actualPort}/health`);
 });
+
+function shutdownBridge() {
+  if (childProc && !childProc.killed) {
+    childProc.kill('SIGTERM');
+  }
+  server.close(() => {
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 500).unref();
+}
+
+process.on('SIGINT', shutdownBridge);
+process.on('SIGTERM', shutdownBridge);
 
