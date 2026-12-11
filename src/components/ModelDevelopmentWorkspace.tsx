@@ -43,7 +43,7 @@ export const ModelDevelopmentWorkspace: FC<ModelDevelopmentWorkspaceProps> = ({ 
   const [datasetFile, setDatasetFile] = useState<File | null>(null);
   const [datasetPath, setDatasetPath] = useState('');
   const [hubDataset, setHubDataset] = useState('');
-  const [outputDir, setOutputDir] = useState('./checkpoints/fibredraft');
+  const [outputDir, setOutputDir] = useState('');
   const [tier, setTier] = useState('streaming_lora');
   const [epochs, setEpochs] = useState(3);
   const [batchSize, setBatchSize] = useState(1);
@@ -208,7 +208,7 @@ export const ModelDevelopmentWorkspace: FC<ModelDevelopmentWorkspaceProps> = ({ 
                 </label>
                 <label className="model-field model-field-wide">
                   <span>Output directory on engine machine</span>
-                  <input value={outputDir} onChange={(e) => setOutputDir(e.target.value)} placeholder="./checkpoints/project-name" />
+                  <input value={outputDir} onChange={(e) => setOutputDir(e.target.value)} placeholder="Auto-generated, unique run directory" />
                 </label>
               </div>
             </section>
