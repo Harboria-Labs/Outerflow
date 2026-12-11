@@ -109,7 +109,7 @@ export class LittleFigClient {
   async uploadDataset(file: File): Promise<{ path: string; filename: string; size: number }> {
     const form = new FormData();
     form.append('file', file);
-    return this.request('/api/upload', { method: 'POST', body: form });
+    return this.request<{ path: string; filename: string; size: number }>('/api/upload', { method: 'POST', body: form });
   }
 
   startTraining(config: LittleFigStartConfig) {
