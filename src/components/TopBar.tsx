@@ -8,6 +8,7 @@ import {
   Atom,
   Axis3d,
   Box,
+  BrainCircuit,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -52,6 +53,8 @@ import { OuterflowMark } from './OuterflowMark';
 interface TopBarProps {
   mode: StudioMode;
   onModeChange: (m: StudioMode) => void;
+  modelWorkspaceOpen?: boolean;
+  onToggleModelWorkspace?: () => void;
   stage: StageSettings;
   onStageChange: (next: StageSettings) => void;
   logoConfig: LogoStudioConfig;
@@ -118,6 +121,8 @@ const MODES: { id: StudioMode; label: string; icon: React.ReactNode }[] = [
 export const TopBar: React.FC<TopBarProps> = ({
   mode,
   onModeChange,
+  modelWorkspaceOpen = false,
+  onToggleModelWorkspace,
   stage,
   onStageChange,
   logoConfig,
@@ -422,6 +427,17 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Right: Floor Grid, Telemetry & Sweep Analyzer, Info Inspector Toggle, and Far-Right 3-Dots Menu */}
         <div className="topbar-right-page-controls">
+          {onToggleModelWorkspace && (
+            <button
+              type="button"
+              className={`page-icon-btn ${modelWorkspaceOpen ? 'active' : ''}`}
+              onClick={onToggleModelWorkspace}
+              title="Open Outerflow Model Development Workspace"
+              aria-label="Open Model Development"
+            >
+              <BrainCircuit size={14} />
+            </button>
+          )}
           {onToggleConnect && (
             <button
               type="button"

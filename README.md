@@ -14,6 +14,7 @@
   - 3D vector fields with live advected flow tracers
 - **Fields, Cloth & Fluids:** N-body / vortex / Lorentz particle fields, Verlet mass-spring cloth with wind & sphere collision, 3D SPH particle fluid tank, and 2D shallow-water wave PDE tank.
 - **Programmable Experiments & Parameter Sweeps:** Built-in JavaScript `outerflow` scripting workbench, headless multi-trial Rapier3D parameter sweep runner, live telemetry charts, and **GLB / STL / OBJ / PNG / JSON / CSV** export.
+- **Model Development:** Integrated workspace for project-associated fine-tuning, dataset upload, training controls, hardware telemetry and live logs through connected research engines such as Little Fig. Project association does not imply project ownership.
 
 ## Development
 
@@ -30,3 +31,8 @@ npm run build     # Builds production bundle
 - Canonical WSL workspace: `/home/ticket/workspaces/outerflow`
 - Git repository: `/home/ticket/workspaces/outerflow/source`
 - Non-canonical Windows scaffold: `C:\Workstation\04_Harboria_Labs\Outerflow`
+
+
+## Model Development
+
+Open the Model Development workspace from the brain-circuit icon in the Outerflow top bar. Its first training backend is Little Fig's Fig Engine. Start the Little Fig API on the machine that will execute training, then connect Outerflow to its API URL (default `http://127.0.0.1:8888`). See [docs/MODEL_DEVELOPMENT.md](docs/MODEL_DEVELOPMENT.md) for setup, dataset handling and optional token protection.
