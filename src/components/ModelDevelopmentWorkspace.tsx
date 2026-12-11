@@ -118,7 +118,7 @@ export const ModelDevelopmentWorkspace: React.FC<ModelDevelopmentWorkspaceProps>
         tier,
         epochs,
         batch_size: batchSize,
-        gradient_accumulation_steps: gradientAccumulation,
+        gradient_accumulation_steps: usePipeline ? 1 : gradientAccumulation,
         learning_rate: Number(learningRate),
         max_seq_length: sequenceLength,
         lora_r: loraRank,
@@ -230,7 +230,7 @@ export const ModelDevelopmentWorkspace: React.FC<ModelDevelopmentWorkspaceProps>
                 </label>
                 <label className="model-field"><span>Epochs</span><input type="number" min={1} max={100} value={epochs} onChange={(e) => setEpochs(Number(e.target.value))} /></label>
                 <label className="model-field"><span>Batch size</span><input type="number" min={1} max={64} value={batchSize} onChange={(e) => setBatchSize(Number(e.target.value))} /></label>
-                <label className="model-field"><span>Gradient accumulation</span><input type="number" min={1} max={128} value={gradientAccumulation} onChange={(e) => setGradientAccumulation(Number(e.target.value))} /></label>
+                <label className="model-field"><span>Gradient accumulation</span><input type="number" min={1} max={128} value={usePipeline ? 1 : gradientAccumulation} disabled={usePipeline} onChange={(e) => setGradientAccumulation(Number(e.target.value))} /><small>{usePipeline ? 'FigPipeline updates each batch; accumulation is fixed at 1.' : 'Micro-batches accumulated before each optimizer step.'}</small></label>
                 <label className="model-field"><span>Learning rate</span><input type="number" min="0.000001" max="0.1" step="0.00001" value={learningRate} onChange={(e) => setLearningRate(e.target.value)} /></label>
                 <label className="model-field"><span>Sequence length</span>
                   <select value={sequenceLength} onChange={(e) => setSequenceLength(Number(e.target.value))}>
