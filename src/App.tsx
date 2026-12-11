@@ -150,6 +150,7 @@ import { ViewportHUD } from './components/ViewportHUD';
 import { TelemetryDrawer } from './components/TelemetryDrawer';
 import { ScriptConsoleDrawer } from './components/ScriptConsoleDrawer';
 import { ExternalConnectDrawer } from './components/ExternalConnectDrawer';
+import { ModelDevelopmentWorkspace } from './components/ModelDevelopmentWorkspace';
 import {
   ExternalRuntimeConnector,
   type ConnectorStateSnapshot,
@@ -228,6 +229,7 @@ export const App: React.FC = () => {
   const [telemetryOpen, setTelemetryOpen] = useState(false);
   const [scriptConsoleOpen, setScriptConsoleOpen] = useState(false);
   const [connectDrawerOpen, setConnectDrawerOpen] = useState(false);
+  const [modelWorkspaceOpen, setModelWorkspaceOpen] = useState(false);
   const [pipeExternalToPlots, setPipeExternalToPlots] = useState(true);
   const externalConnectorRef = useRef<ExternalRuntimeConnector>(new ExternalRuntimeConnector());
   const [externalSnapshot, setExternalSnapshot] = useState<ConnectorStateSnapshot>(() =>
@@ -2421,6 +2423,8 @@ export const App: React.FC = () => {
       <TopBar
         mode={mode}
         onModeChange={handleModeChange}
+        modelWorkspaceOpen={modelWorkspaceOpen}
+        onToggleModelWorkspace={() => setModelWorkspaceOpen((open) => !open)}
         stage={stage}
         onStageChange={setStage}
         logoConfig={logoConfig}
@@ -2521,6 +2525,10 @@ export const App: React.FC = () => {
           else handleDeleteEntity(selectedId);
         }}
       />
+
+      {modelWorkspaceOpen && (
+        <ModelDevelopmentWorkspace onClose={() => setModelWorkspaceOpen(false)} />
+      )}
 
       <div className="workspace-body">
         {mode !== 'system' && (
