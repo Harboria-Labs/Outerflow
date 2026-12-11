@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertCircle, ArrowDownToLine, BrainCircuit, Check, CircleDot,
+  Activity, AlertCircle, BrainCircuit, Check, CircleDot,
   Cpu, Database, ExternalLink, FileJson2, HardDrive, LoaderCircle, Play,
-  RefreshCw, Server, ShieldCheck, SlidersHorizontal, Square, X,
+  RefreshCw, Server, ShieldCheck, SlidersHorizontal, X,
 } from 'lucide-react';
 import {
   LittleFigClient,
@@ -97,8 +97,7 @@ export const ModelDevelopmentWorkspace: React.FC<ModelDevelopmentWorkspaceProps>
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  const handleStart = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleStart = async () => {
     setActionError('');
     setStarting(true);
     try {
@@ -258,12 +257,11 @@ export const ModelDevelopmentWorkspace: React.FC<ModelDevelopmentWorkspaceProps>
                 <ShieldCheck size={15} />
                 <span>Training runs on the connected Little Fig machine. Nothing is executed in the browser.</span>
               </div>
-              <button type="submit" form="model-training-form" className="model-run-button" disabled={!connected || busy || !modelId.trim()}>
+              <button type="button" onClick={() => void handleStart()} className="model-run-button" disabled={!connected || busy || !modelId.trim()}>
                 {busy ? <LoaderCircle size={15} className="model-spin" /> : <Play size={14} fill="currentColor" />}
                 {busy ? 'Training in progress' : 'Start training'}
               </button>
             </div>
-            <form id="model-training-form" onSubmit={(e) => void handleStart(e)} className="model-hidden-form" />
             {actionError && <div className="model-error"><AlertCircle size={14} /> {actionError}</div>}
             {status?.error && activeStatus === 'failed' && <div className="model-error"><AlertCircle size={14} /> {status.error}</div>}
           </div>
