@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type FC, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertCircle, BrainCircuit, Check, CircleDot,
   Cpu, Database, ExternalLink, FileJson2, HardDrive, LoaderCircle, Play,
@@ -32,7 +32,7 @@ function statusLabel(status?: string): string {
   return labels[status ?? 'idle'] ?? status ?? 'Ready';
 }
 
-export const ModelDevelopmentWorkspace: React.FC<ModelDevelopmentWorkspaceProps> = ({ onClose }) => {
+export const ModelDevelopmentWorkspace: FC<ModelDevelopmentWorkspaceProps> = ({ onClose }) => {
   const [baseUrl, setBaseUrl] = useState('http://127.0.0.1:8888');
   const [token, setToken] = useState('');
   const [health, setHealth] = useState<LittleFigHealth | null>(null);
